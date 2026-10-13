@@ -300,6 +300,27 @@ subtest 'status 399 is success, 400 is an error' => sub {
   like exception { $mt->get('/bad') }, qr/\AWWW::MikroTik: 400 Bad Request at /, '400 croaks';
 };
 
+#### Redirects
+
+subtest 'a 3xx is an error: empty body, HTML body, JSON error body' => sub {
+  for my $case (
+    [ 301, 'Moved Permanently', '' ],
+    [ 302, 'Found', "<html>moved</html>\n" ],
+    [ 307, 'Temporary Redirect', '{"error":307,"message":"Temporary Redirect","detail":"use https"}' ],
+  ) {
+    my ( $code, $text, $body ) = @$case;
+    my $res = HTTP::Response->new( $code, $text,
+      [ Location => 'https://router.example/rest/ip/address' ], $body );
+    my $ua = Test::WWW::MikroTik::MockUA->new( routes => { 'GET /rest/ip/address' => $res } );
+    $log->clear;
+
+    my $err = exception { _mt(ua => $ua)->get('/ip/address') };
+    like $err, qr/\AWWW::MikroTik: \Q$code\E \S/, "$code croaks, not an empty success";
+    my ( $logged ) = grep { $_->{level} eq 'error' } @{ $log->msgs };
+    ok $logged, "$code is logged at error";
+  }
+};
+
 #### Transport failures (LWP's synthetic responses)
 
 subtest 'connection refused: LWP synthetic 500' => sub {

@@ -5,6 +5,7 @@ use Test::More;
 use Test::Fatal qw( exception );
 use lib 't/lib';
 
+use HTTP::Response;
 use LWP::UserAgent;
 use Test::WWW::MikroTik::MockUA;
 use WWW::MikroTik;
@@ -87,7 +88,23 @@ subtest 'default ua: LWP::UserAgent, built without a request' => sub {
   is $ua->timeout, 60, 'default timeout passed through';
   is $ua->ssl_opts('verify_hostname'), 1, 'verify_hostname on by default';
   is $ua->ssl_opts('SSL_verify_mode'), 1, 'SSL_verify_mode on by default';
+  is $ua->max_redirect, 0, 'redirects are not followed';
   is $mt->ua, $ua, 'the ua is built once';
+};
+
+subtest 'default ua does not follow a redirect (no Basic auth to a foreign host)' => sub {
+  my $mt = WWW::MikroTik->new( host => 'router.example', password => 's3cr3t' );
+  my @sent;
+  $mt->ua->add_handler( request_send => sub {
+    my ( $req ) = @_;
+    push @sent, $req;
+    return HTTP::Response->new( 302, 'Found', [ Location => 'https://other.example/rest/ip/address' ] );
+  } );
+
+  like exception { $mt->list('/ip/address') }, qr/\AWWW::MikroTik: 302 Found at /,
+    'the 302 is an error';
+  is scalar @sent, 1, 'exactly one request went out, the Location was not requested';
+  is $sent[0]->uri->host, 'router.example', 'and it went to the router';
 };
 
 subtest 'default ua follows timeout and verify_ssl' => sub {

@@ -33,3 +33,6 @@ Revision history for WWW-MikroTik
       (Net::Async::MikroTik); every verb returns exactly what request
       returns, so a subclass overriding request swaps the transport for all
       verbs
+    - a 3xx response is an error and a redirect is never followed: the default
+      ua has max_redirect 0, so the Basic auth header is not resent to a
+      Location (k13)

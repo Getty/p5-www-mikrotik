@@ -65,7 +65,8 @@ Every RouterOS value is a string in both directions - C<"disabled":"false">,
 C<"cpu-count":"16">. This module does not convert anything, in either direction:
 compare with C<eq> and send C<'true'>/C<'false'>, never JSON booleans.
 
-Failures from status 400 upwards C<croak> with
+Failures from status 300 upwards - a redirect is an error, it is never
+followed - C<croak> with
 C<< WWW::MikroTik: <status> <message>: <detail> >> - the fields of the
 router's JSON error object (C<: E<lt>detailE<gt>> is left out when the router
 sends none). A failure without such an object - a body that is not JSON or has
@@ -218,6 +219,9 @@ sub _build_ua {
   return LWP::UserAgent->new(
     agent    => 'WWW-MikroTik/'.$VERSION,
     timeout  => $self->timeout,
+    # A followed redirect would resend the Basic auth header to wherever it
+    # points; RouterOS does not redirect its REST API, so 3xx is an error.
+    max_redirect => 0,
     ssl_opts => {
       verify_hostname => $self->verify_ssl ? 1 : 0,
       SSL_verify_mode => $self->verify_ssl ? 1 : 0,
@@ -236,7 +240,9 @@ does not go here; it overrides L</request> in a subclass instead and uses
 L</build_request> and L</parse_response> around its own send.
 
 C<timeout> and C<verify_ssl> are only applied when this default is built; an
-object passed in as C<ua> is used exactly as it is.
+object passed in as C<ua> is used exactly as it is. The default does not follow
+redirects (C<max_redirect> C<0>): LWP would resend the Basic auth header to the
+redirect's target. A client passed in as C<ua> should not follow them either.
 
 =cut
 
@@ -277,11 +283,11 @@ representation of that string is. Pass decoded text, not UTF-8 bytes - bytes
 are encoded a second time, exactly as they would be in the JSON body.
 
 Sends HTTP Basic auth with C<user>/C<password> on every request. A response
-status of 400 or higher C<croak>s with
+status of 300 or higher (a redirect is never followed) C<croak>s with
 C<< WWW::MikroTik: <status> <message>: <detail> >>, read from the router's
 JSON error object (C<detail> optional), or with
 C<< WWW::MikroTik: <status line> >> when the response body is not a JSON
-object with a C<message>. A status below 400 with a body that
+object with a C<message>. A status below 300 with a body that
 does not decode as JSON C<croak>s with
 C<< WWW::MikroTik: <status line>: response body is not JSON: <reason> >>.
 
@@ -335,7 +341,7 @@ written here, because they describe what was built.
 sub parse_response {
   my ( $self, $res, $method, $path ) = @_;
   $log->info($method.' '.$path.' -> '.$res->code);
-  $self->_croak_response($res) if $res->code >= 400;
+  $self->_croak_response($res) if $res->code >= 300;
   my $content = $res->content;
   return unless defined $content && length $content;
   my $data;
@@ -352,7 +358,7 @@ The second half of L</request>. Takes the L<HTTP::Response> to a request
 for C<$method> and C<$path> - both are only used for the C<info> log line
 C<< <method> <path> -> <status> >> - and returns or C<croak>s exactly as
 described under L</request>: the decoded JSON; the empty list, or C<undef>
-in scalar context, for an empty body; a C<croak> for a status of 400 or
+in scalar context, for an empty body; a C<croak> for a status of 300 or
 higher or for a body that is not JSON, with the C<croak> message also logged
 at C<error>.
 

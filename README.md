@@ -139,7 +139,7 @@ like the JSON body.
 
 ## Errors
 
-A response status of 400 or higher croaks:
+A response status of 300 or higher croaks (a redirect is never followed):
 
 ```perl
 my $ok = eval { $mt->remove('/ip/address', '*9'); 1 };
