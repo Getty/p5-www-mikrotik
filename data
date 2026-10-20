@@ -1,0 +1,29 @@
+---
+claimed_at: 2026-10-20T03:36:13Z
+claimed_by: p5-www-mikrotik
+class: standard
+completed: 2026-10-20T03:36:13Z
+created: 2026-10-03T02:35:35Z
+id: 14
+priority: low
+started: 2026-10-20T03:19:41Z
+status: done
+tags:
+- question
+title: 'Entscheidung: / in set/remove-ID escapen?'
+updated: 2026-10-20T03:36:13Z
+---
+
+_segment escapt nur % # ?. Ein / in der ID erzeugt weitere Pfadsegmente. Ob RouterOS %2F im Pfad als / in einem Namen dekodiert, ist nicht live geprüft. Ebenso offen: + für Leerzeichen in Query-Werten (URI query_form) nicht live verifiziert.
+
+2026-10-20 03:27 Entscheidung des Koordinators umgesetzt (offline): Die ID ist EIN Pfadsegment und wird vollstaendig percent-encodiert (UTF-8, '/' eingeschlossen). Ausnahme: das fuehrende '*' eines .id bleibt literal (Router liest es als Kennzeichen; '%2A' findet den Datensatz nicht). Umsetzung: _segment percent-encodiert die ID als ein Segment ueber URI::Escape (unreserved-Menge nach RFC 3986), Ausnahme nur das fuehrende '*'. Query-Werte unveraendert (+ fuer Leerzeichen bleibt URI-Form-Kodierung). Live nicht pruefbar (kein Router, MIKROTIK_TEST_HOST ungesetzt) - bleibt als offener Punkt auf der Karte.
+
+Umsetzung fertig, Commit 5490dc9 auf Branch k14-escape-id (Rebase auf lokales main ba0d831). _segment percent-encodiert die ID jetzt als EIN Segment (UTF-8, URI::Escape mit explizitem Unreserved-Muster '^-A-Za-z0-9\-._~', damit das Ergebnis nicht von der URI-Version abhaengt); Ausnahme: nur das fuehrende '*' eines .id bleibt literal. Verifiziert: neuer Test in t/15-encoding.t (Segment-Tabelle + Slash-Subtest) ist gegen das alte lib rot (18/50 Subtests, Verhaltensfehler 'no mock route for PATCH /rest/interface/a/b'); mit dem Fix gruen; volle Suite 'prove -lr t/' 163 Tests gruen (t/90-live.t skipped, MIKROTIK_TEST_HOST bleibt ungesetzt); 'dzil test' 164 Tests gruen.
+
+Entscheidung, wo die Vorgabe zwei Lesarten zulaesst: nur das FUEHRENDE '*' bleibt literal, ein '*' in einem Namen wird encodiert ('eth*1' -> 'eth%2A1'). Begruendung: die Vorgabe nennt ausdruecklich das '*' eines .id - das Kennzeichen, das der Router an erster Stelle liest; alles andere im Segment wird encodiert. Die Alternative (jedes '*' literal lassen) waere minimal aenderbar, falls der Router auch ein '*' mitten im Namen als etwas Besonderes liest.
+
+OFFENER LIVE-PUNKT (nicht erfunden, nicht behebbar): ob RouterOS '%2F' im Pfad als '/' in einem Namen dekodiert, ist offline nicht pruefbar - kein Router vorhanden, MIKROTIK_TEST_HOST bleibt ungesetzt. Ein Live-Nachweis waere zudem ein Schreibzugriff (Record mit '/' im Namen anlegen und loeschen); t/90-live.t ist per Hausregel read-only, dort wurde nichts ergaenzt.
+
+Also found: die Changes-Datei enthaelt im k13-Eintrag die Karten-ID '(k13)' - die Hausregel sagt, das Changes-Dokument traegt keine Karten-IDs. Nicht geaendert (ausserhalb des Auftrags); Entscheidung liegt beim Koordinator/Release-Manager.
+
+2026-10-20 03:34 Erledigt, Branch k14-escape-id, Commit 5490dc9 (Rebase auf lokales main ba0d831). Die ID ist jetzt EIN Pfadsegment: vollstaendig percent-encodiert (UTF-8, '/' eingeschlossen), nur das fuehrende '*' eines .id bleibt literal; der Mapper sitzt in _segment, von set und remove geteilt. POD von set/remove/request entsprechend geschrieben (die alte Aussage 'ein / in $id ist nicht escaped' ist raus), Changes-Eintrag zum selben Thema neu gefasst. Test: t/15-encoding.t haelt die Kodierung fest und war gegen das alte lib rot (18/50 Subtests, Verhaltensfehler); volle Suite 163 Tests gruen, dzil test 164 gruen, Live-Test skipped (kein Router). Offen bleibt nur der Live-Punkt (%2F-Dekodierung des Routers), als Notiz auf der Karte.
