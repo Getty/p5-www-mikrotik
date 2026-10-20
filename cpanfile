@@ -12,6 +12,7 @@ requires 'URI';
 
 on test => sub {
   requires 'HTTP::Response';
+  requires 'Log::Any::Test';
   requires 'Scalar::Util';
   requires 'Test::Fatal';
   requires 'Test::More';
