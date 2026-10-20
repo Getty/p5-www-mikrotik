@@ -128,11 +128,16 @@ JSON boolean. The module converts nothing: compare with `eq`, send
 `'true'`/`'false'`.
 
 A record's `.id` looks like `*1A`; the `*` goes into the URL path literally,
-never as `%2A`. `set` and `remove` send `$id` as one path segment: `%`, `#`
-and `?` are escaped, so `set('/interface', 'vlan#1', ...)` addresses `vlan#1`
-and not `vlan`; a `/` in `$id` is not escaped. A path you build yourself
-(`get`, `request`, ...) is not escaped beyond what `URI` does on its own, so a
-`?` or `#` in it still starts a query string or a fragment.
+never as `%2A`. `set` and `remove` send `$id` as one path segment, so a `%`,
+a `#`, a `?` or a `/` in it can never end the segment or start a query
+string. That is all the escaping buys: RouterOS 7.18.2 decodes no
+percent-escapes in the REST path, so a name that has to be escaped is not
+found by the router. `set` and `remove` refuse such a name with a `croak`
+before anything is sent — a name is addressable only if it consists of
+unreserved characters alone (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), and
+only the `.id` addresses every record. A path you build yourself (`get`,
+`request`, ...) is not escaped beyond what `URI` does on its own, so a `?` or
+`#` in it still starts a query string or a fragment.
 
 Paths, query keys and query values are character strings, encoded as UTF-8
 like the JSON body.

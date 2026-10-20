@@ -78,6 +78,11 @@ body that is not JSON (a captive portal, a proxy's HTML page) croaks with
 C<< WWW::MikroTik: <status line>: response body is not JSON: <reason> >>.
 There is no error class; catch with C<eval> or L<Try::Tiny>.
 
+A record name that contains a reserved character is not addressable over
+REST: RouterOS 7.18.2 decodes no percent-escapes in the REST path, so such a
+name is not found by the router. C<set> and C<remove> refuse it up front with
+a C<croak> - only the C<.id> addresses every record (L</set>).
+
 Logging goes through L<Log::Any>: the request line and the JSON request body
 at C<debug>, C<< <method> <path> -> <status> >> at C<info>, the croak message
 at C<error>. In those two C<debug> lines the value of a top-level body key or
@@ -384,6 +389,13 @@ ending in a record's C<.id> (or its name, on menus that accept one) returns
 that one record as a hashref. C<.proplist> in C<%query> limits the fields
 that come back - comma string or arrayref.
 
+The path here is raw text that the caller builds - unlike C<set> and
+C<remove>, it is not escaped for you, and a C<#> or C<?> in it starts a
+fragment or a query string (L</request>). RouterOS 7.18.2 decodes no
+percent-escapes in the REST path, so a record name that contains a reserved
+character is not addressable over REST at all - only the C<.id> addresses
+every record.
+
 =cut
 
 sub put {
@@ -458,7 +470,8 @@ sub list {
 C<get($path, %filter)> - console C<print>. C<%filter> becomes the query
 string and its conditions are ANDed. Every value in the result is a
 string - C<< $addrs->[0]{disabled} >> comes back as C<"false">, never a
-JSON boolean; compare with C<eq>.
+JSON boolean; compare with C<eq>. The path is raw text that the caller
+builds, as under C<get>.
 
 =cut
 
@@ -481,6 +494,7 @@ router rejects anything else.
 
 sub set {
   my ( $self, $path, $id, %data ) = @_;
+  $self->_assert_addressable($id);
   return $self->patch($path.'/'.$self->_segment($id), { %data });
 }
 
@@ -492,13 +506,21 @@ C<< patch("$path/$id", \%data) >> - console C<set>. C<$id> is the record's
 C<.id> (C<*1A>) or, on menus that accept it, its name, and it goes into the
 URL as one path segment: the whole of it is percent-encoded (UTF-8), so C<%>,
 C<#>, C<?>, C</>, a space and non-ASCII characters all go out as
-percent-escapes (C<%25>, C<%23>, C<%3F>, C<%2F>, C<%20>, C<%C3%BC>).
-C<vlan#1> therefore addresses the record C<vlan#1> and not C<vlan>, and a
-name with a slash in it does not turn into two path segments. The only
-character left as it is the leading C<*> of an C<.id> - the router reads it
-as the id marker, and a C<%2A> turns a normal request into a 404 that looks
-like "record not found". Pass C<$id> exactly as the router returned it, never
-URL-encoded yourself. The encoding happens in one place, in the segment
+percent-escapes (C<%25>, C<%23>, C<%3F>, C<%2F>, C<%20>, C<%C3%BC>). That
+escaping buys exactly one thing: the id stays one path segment, so it cannot
+end the segment, start a query string or a fragment. It does not make the
+record findable - RouterOS 7.18.2 decodes no percent-escapes in the REST
+path, so a name that has to be escaped - C<vlan#1>, a name with a space, a
+slash or a C<%> - is not found by the router (a 500). A name is addressable
+only if it consists of unreserved characters alone (C<A-Z>, C<a-z>, C<0-9>,
+C<->, C<.>, C<_>, C<~>); the C<.id> addresses every record. C<set> and
+C<remove> refuse such a name up front with a C<croak>, instead of letting the
+router answer 500.
+
+The only character left as it is the leading C<*> of an C<.id> - the router
+reads it as the id marker, and a C<%2A> turns a normal request into a 404 that
+looks like "record not found". Pass C<$id> exactly as the router returned it,
+never URL-encoded yourself. The encoding happens in one place, in the segment
 escaper that C<set> and C<remove> share; every other verb takes the path as
 given, where it is URL syntax and a C<?> starts a query string (L</request>).
 Returns the full updated record, not just the changed fields, with the same
@@ -508,6 +530,7 @@ all-values-are-strings contract as C<list>.
 
 sub remove {
   my ( $self, $path, $id ) = @_;
+  $self->_assert_addressable($id);
   return $self->delete($path.'/'.$self->_segment($id));
 }
 
@@ -518,7 +541,9 @@ sub remove {
 C<< delete("$path/$id") >> - console C<remove>. C<$id> is the C<.id>
 (C<*1A>) or name, one path segment percent-encoded exactly as under C<set> -
 the whole id is escaped (UTF-8), the leading C<*> of an C<.id> stays literal.
-Returns nothing on success.
+A name that has to be escaped is refused with a C<croak> before anything is
+sent: RouterOS 7.18.2 decodes no percent-escapes in the REST path, so such a
+name is not found by the router. Returns nothing on success.
 
 =cut
 
@@ -588,14 +613,36 @@ sub _uri {
 
 # A record id as one path segment for set/remove: the whole id is
 # percent-encoded (UTF-8), '/' included, so it can never end the segment, start
-# a query or a fragment, or be read as an escape. Only the leading '*' of an
-# .id stays literal - RouterOS reads it as the id marker and answers %2A with
-# a 404.
+# a query or a fragment. Only the leading '*' of an .id stays literal -
+# RouterOS reads it as the id marker and answers %2A with a 404.
+#
+# The escaping buys one path segment and nothing more: RouterOS 7.18.2 decodes
+# no percent-escapes in the REST path, so a name that has to be escaped is
+# compared literally and not found by the router. _assert_addressable keeps
+# such a name away from here.
 sub _segment {
   my ( $self, $id ) = @_;
   my $marker = '';
   $marker = '*' if $id =~ s{\A\*}{};
   return $marker.uri_escape( encode('UTF-8', $id), '^-A-Za-z0-9\-._~' );
+}
+
+# A record is addressable over REST by name only if the name consists of
+# unreserved characters alone (A-Z, a-z, 0-9, '-', '.', '_', '~'): RouterOS
+# 7.18.2 decodes no percent-escapes in the REST path, so a name that has to be
+# escaped is compared literally and the router does not find it (measured
+# 2026-10-20). The .id - '*' plus hex - addresses every record and is left
+# alone. Called before the request is built, so a name the router cannot find
+# never reaches the wire.
+sub _assert_addressable {
+  my ( $self, $id ) = @_;
+  return if !defined $id;
+  return if $id =~ m{\A\*?[A-Za-z0-9\-._~]*\z};
+  $self->_croak(
+    'cannot address the record '.$id.' by name: RouterOS 7.18.2 decodes no percent-escapes '
+    .'in the REST path, so a name that has to be escaped is not found - address the record '
+    .'by its .id'
+  );
 }
 
 sub _croak_response {

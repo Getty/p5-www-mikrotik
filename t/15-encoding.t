@@ -181,20 +181,6 @@ subtest '*1A stays literal in every verb that takes a path or an id' => sub {
     for @{ $ua->requests };
 };
 
-subtest 'a name with a space becomes %20 in the path' => sub {
-  my $ua = _ua(
-    'PATCH /rest/interface/my%20bridge'  => { name => 'my bridge' },
-    'DELETE /rest/interface/my%20bridge' => HTTP::Response->new(200)
-  );
-  my $mt = _mt( ua => $ua );
-
-  $mt->set( '/interface', 'my bridge', comment => 'x' );
-  $mt->remove( '/interface', 'my bridge' );
-
-  is $ua->requests->[0]->uri->path, '/rest/interface/my%20bridge', 'set';
-  is $ua->requests->[1]->uri->path, '/rest/interface/my%20bridge', 'remove';
-};
-
 subtest 'request() keeps a "?" in a caller-built path' => sub {
   my $ua = _ua( 'GET /rest/ip/address' => [] );
   _mt( ua => $ua )->request( 'GET', '/ip/address?x=y', undef );
@@ -207,15 +193,23 @@ subtest 'request() keeps a "?" in a caller-built path' => sub {
 
 #### The id is ONE path segment in set and remove
 #
-# Intended contract: the whole id is percent-encoded as one path segment
-# (UTF-8) - '%', '#', '?', '/', a space and non-ASCII characters all go out
+# The escaping table: the whole id is percent-encoded (UTF-8) as one path
+# segment - '%', '#', '?', '/', a space and non-ASCII characters all go out
 # as percent-escapes, so the id can never end the segment, start a query or a
-# fragment, or be read as an escape. The leading '*' of an .id stays a literal
-# '*'. Route keys use the escaped path.
+# fragment. The leading '*' of an .id stays a literal '*'.
+#
+# That is all the escaping buys. RouterOS 7.18.2 decodes no percent-escapes
+# in the REST path (measured 2026-10-20): the path is compared segment by
+# segment, literally, so a name that has to be escaped is not found by the
+# router. set and remove therefore refuse such a name before anything is
+# sent; only the .id addresses every record. The table is pinned on the
+# escaper itself, because a name with a reserved character never reaches the
+# wire any more.
 
 my @segments = (
   [ 'hash',            'vlan#1',    'vlan%231' ],
   [ 'question mark',   'a?b',       'a%3Fb' ],
+  [ 'question and equals', 'a?b=c', 'a%3Fb%3Dc' ],
   [ 'percent',         '50%off',    '50%25off' ],
   [ 'pre-encoded star', '%2A1',     '%252A1' ],
   [ 'all three',       'a#b?c%d',   'a%23b%3Fc%25d' ],
@@ -235,72 +229,96 @@ my @segments = (
 for my $case (@segments) {
   my ( $name, $id, $escaped ) = @$case;
 
-  subtest 'set: '.$name.' in the id is one path segment' => sub {
+  subtest 'escaping: '.$name.' in the id is one path segment' => sub {
+    my $mt = _mt();
+
+    is $mt->_segment($id), $escaped, 'the whole id is percent-encoded';
+    unlike $escaped, qr{[/?#]}, 'no path, query or fragment character is left in it';
+  };
+
+  subtest 'set refuses: '.$name.' in the id' => sub {
     my $ua = _ua( 'PATCH /rest/interface/'.$escaped => { name => 'x' } );
     my $mt = _mt( ua => $ua );
 
     my $err = exception { $mt->set( '/interface', $id, comment => 'x' ) };
-    is $err, undef, 'the request hit the escaped route';
-    my $req = $ua->requests->[0];
-    is $req->method, 'PATCH', 'PATCH';
-    is $req->uri->path, '/rest/interface/'.$escaped, 'id is escaped inside the path';
-    is $req->uri->query, undef, 'no query string came out of the id';
-    is $req->uri->fragment, undef, 'no fragment came out of the id';
-    is $req->uri->as_string, $base.'/interface/'.$escaped, 'full URL';
-    is $req->content, '{"comment":"x"}', 'body untouched';
+    ok $err, 'set croaks instead of asking the router for a name it cannot find';
+    is scalar @{ $ua->requests }, 0, 'nothing was sent';
+    SKIP: {
+      skip 'no exception thrown', 4 unless $err;
+      like $err, qr/\AWWW::MikroTik: /, 'the module prefix';
+      like $err, qr/RouterOS 7\.18\.2/, 'the measured RouterOS version';
+      like $err, qr/percent-escape/i, 'the reason: the router decodes no percent-escapes';
+      like $err, qr/\.id/, 'the way out: the .id of the record';
+    }
   };
 
-  subtest 'remove: '.$name.' in the id is one path segment' => sub {
+  subtest 'remove refuses: '.$name.' in the id' => sub {
     my $ua = _ua( 'DELETE /rest/interface/'.$escaped => HTTP::Response->new(200) );
     my $mt = _mt( ua => $ua );
 
     my $err = exception { $mt->remove( '/interface', $id ) };
-    is $err, undef, 'the request hit the escaped route';
-    my $req = $ua->requests->[0];
-    is $req->method, 'DELETE', 'DELETE';
-    is $req->uri->path, '/rest/interface/'.$escaped, 'id is escaped inside the path';
-    is $req->uri->query, undef, 'no query string came out of the id';
-    is $req->uri->fragment, undef, 'no fragment came out of the id';
-    is $req->uri->as_string, $base.'/interface/'.$escaped, 'full URL';
-    is $req->content, '', 'no body';
+    ok $err, 'remove croaks instead of asking the router for a name it cannot find';
+    is scalar @{ $ua->requests }, 0, 'nothing was sent';
+    SKIP: {
+      skip 'no exception thrown', 4 unless $err;
+      like $err, qr/\AWWW::MikroTik: /, 'the module prefix';
+      like $err, qr/RouterOS 7\.18\.2/, 'the measured RouterOS version';
+      like $err, qr/percent-escape/i, 'the reason: the router decodes no percent-escapes';
+      like $err, qr/\.id/, 'the way out: the .id of the record';
+    }
   };
 }
 
-subtest 'set/remove with "a?b=c": the ?b=c is not a query string' => sub {
-  my $ua = Test::WWW::MikroTik::MockUA->new( routes => {
-    'PATCH /rest/interface/a%3Fb%3Dc'  => { name => 'x' },
-    'DELETE /rest/interface/a%3Fb%3Dc' => HTTP::Response->new(200)
-  } );
-  my $mt = _mt( ua => $ua );
+#### A name of unreserved characters is addressable
+#
+# Only unreserved characters (A-Z, a-z, 0-9, '-', '.', '_', '~') go out
+# unescaped, so a name made of them reaches the router as it is - and the
+# .id, whose leading '*' stays literal, addresses every record.
 
-  is exception { $mt->set( '/interface', 'a?b=c', comment => 'x' ) }, undef, 'set hit the escaped route';
-  is exception { $mt->remove( '/interface', 'a?b=c' ) }, undef, 'remove hit the escaped route';
+my @addressable = (
+  [ 'plain',      'vlan1' ],
+  [ 'dash',       'my-bridge' ],
+  [ 'dot',        'ether0.1' ],
+  [ 'underscore', 'a_b' ],
+  [ 'tilde',      'a~b' ],
+  [ 'digits',     '123' ],
+  [ 'mixed case', 'Vlan1' ],
+  [ 'id',         '*1A' ],
+);
 
-  for my $req ( @{ $ua->requests } ) {
-    is $req->uri->query, undef, $req->method.': no query string';
-    like $req->uri->path, qr{\A/rest/interface/a%3Fb%3Dc\z},
-      $req->method.': the whole id is the last path segment';
-  }
-};
+for my $case (@addressable) {
+  my ( $name, $id ) = @$case;
 
-subtest 'set/remove: a slash in the id does not add a path segment' => sub {
-  my $ua = Test::WWW::MikroTik::MockUA->new( routes => {
-    'PATCH /rest/interface/a%2Fb'  => { name => 'x' },
-    'DELETE /rest/interface/a%2Fb' => HTTP::Response->new(200)
-  } );
-  my $mt = _mt( ua => $ua );
+  subtest 'set: '.$name.' is addressable' => sub {
+    my $ua = _ua( 'PATCH /rest/interface/'.$id => { name => 'x' } );
+    my $mt = _mt( ua => $ua );
 
-  is exception { $mt->set( '/interface', 'a/b', comment => 'x' ) }, undef,
-    'set hit the one-segment route';
-  is exception { $mt->remove( '/interface', 'a/b' ) }, undef,
-    'remove hit the one-segment route';
+    my $err = exception { $mt->set( '/interface', $id, comment => 'x' ) };
+    is $err, undef, 'the request hit the route';
+    my $req = $ua->requests->[0];
+    is $req->method, 'PATCH', 'PATCH';
+    is $req->uri->path, '/rest/interface/'.$id, 'the id goes out as it is';
+    is $req->uri->query, undef, 'no query string';
+    is $req->uri->fragment, undef, 'no fragment';
+    is $req->uri->as_string, $base.'/interface/'.$id, 'full URL';
+    is $req->content, '{"comment":"x"}', 'body untouched';
+  };
 
-  for my $req ( @{ $ua->requests } ) {
-    is $req->uri->path, '/rest/interface/a%2Fb', $req->method.': the id is one segment';
-    my @parts = split m{/}, $req->uri->path;
-    is scalar @parts, 4, $req->method.': no extra path segment';
-  }
-};
+  subtest 'remove: '.$name.' is addressable' => sub {
+    my $ua = _ua( 'DELETE /rest/interface/'.$id => HTTP::Response->new(200) );
+    my $mt = _mt( ua => $ua );
+
+    my $err = exception { $mt->remove( '/interface', $id ) };
+    is $err, undef, 'the request hit the route';
+    my $req = $ua->requests->[0];
+    is $req->method, 'DELETE', 'DELETE';
+    is $req->uri->path, '/rest/interface/'.$id, 'the id goes out as it is';
+    is $req->uri->query, undef, 'no query string';
+    is $req->uri->fragment, undef, 'no fragment';
+    is $req->uri->as_string, $base.'/interface/'.$id, 'full URL';
+    is $req->content, '', 'no body';
+  };
+}
 
 subtest 'set/remove: the segment is the last one, the menu path is not escaped' => sub {
   my $ua = _ua(
@@ -339,30 +357,26 @@ subtest 'get: the same path gives the same URL with or without the utf8 flag' =>
 };
 
 subtest 'set/remove: a non-ASCII id is UTF-8 escaped, flag or no flag' => sub {
-  my $ua = _ua(
-    'PATCH /rest/interface/B%C3%BCro-%E4%B8%AD'  => { name => 'x' },
-    'DELETE /rest/interface/B%C3%BCro-%E4%B8%AD' => HTTP::Response->new(200)
-  );
-  my $mt = _mt( ua => $ua );
-
   my $flagged = "B\x{fc}ro-\x{4e2d}";    # a wide char is always flagged
   my $latin1  = "B\x{fc}ro";
   utf8::downgrade($latin1);
 
-  is exception { $mt->set( '/interface', $flagged, comment => 'x' ) }, undef, 'set hit the UTF-8 route';
-  is exception { $mt->remove( '/interface', $flagged ) }, undef, 'remove hit the UTF-8 route';
+  my $escaper = _mt();
+  is $escaper->_segment($flagged), 'B%C3%BCro-%E4%B8%AD', 'the flagged id is UTF-8 escaped';
+  is $escaper->_segment($latin1),  'B%C3%BCro',            'the unflagged id is UTF-8 escaped too';
 
-  my $ua2 = _ua(
-    'PATCH /rest/interface/B%C3%BCro'  => { name => 'x' },
-    'DELETE /rest/interface/B%C3%BCro' => HTTP::Response->new(200)
-  );
-  my $mt2 = _mt( ua => $ua2 );
-  is exception { $mt2->set( '/interface', $latin1, comment => 'x' ) }, undef,
-    'set with an unflagged Latin-1 id hit the UTF-8 route';
-  is exception { $mt2->remove( '/interface', $latin1 ) }, undef,
-    'remove with an unflagged Latin-1 id hit the UTF-8 route';
-  is $_->uri->path, '/rest/interface/B%C3%BCro', $_->method.': %C3%BC, not %FC'
-    for @{ $ua2->requests };
+  my $ua = _ua();
+  my $mt = _mt( ua => $ua );
+
+  ok exception { $mt->set( '/interface', $flagged, comment => 'x' ) },
+    'set refuses the flagged id';
+  ok exception { $mt->remove( '/interface', $flagged ) },
+    'remove refuses the flagged id';
+  ok exception { $mt->set( '/interface', $latin1, comment => 'x' ) },
+    'set refuses the unflagged id';
+  ok exception { $mt->remove( '/interface', $latin1 ) },
+    'remove refuses the unflagged id';
+  is scalar @{ $ua->requests }, 0, 'nothing was sent';
 };
 
 done_testing;

@@ -217,8 +217,8 @@ subtest 'every verb returns what request() returns and passes the right argument
       [ 'PUT', '/ip/address', { address => '10.0.0.5/24', interface => 'ether2' }, {} ] ],
     [ set    => [ '/ip/address', '*1A', comment => 'uplink' ],
       [ 'PATCH', '/ip/address/*1A', { comment => 'uplink' }, {} ] ],
-    [ set    => [ '/interface', 'vlan#1', comment => 'x' ],
-      [ 'PATCH', '/interface/vlan%231', { comment => 'x' }, {} ] ],
+    [ set    => [ '/interface', 'ether1', comment => 'x' ],
+      [ 'PATCH', '/interface/ether1', { comment => 'x' }, {} ] ],
     [ remove => [ '/ip/address', '*1A' ],
       [ 'DELETE', '/ip/address/*1A', undef, {} ] ],
     [ cmd    => [ '/system/resource/print' ],
@@ -263,7 +263,7 @@ subtest 'list context: every verb passes request()\'s list through' => sub {
 subtest 'request() rebuilt from build_request + parse_response behaves like request()' => sub {
   my $transport = _ua(
     'GET /rest/ip/address'     => [ { '.id' => '*1' } ],
-    'PATCH /rest/interface/vlan%231' => { name => 'vlan#1' },
+    'PATCH /rest/interface/ether1' => { name => 'ether1' },
     'DELETE /rest/ip/address/*1' => HTTP::Response->new(204),
     'GET /rest/missing'        => { error => 404, message => 'Not Found' }
   );
@@ -271,7 +271,7 @@ subtest 'request() rebuilt from build_request + parse_response behaves like requ
   my $file = __FILE__;
 
   is_deeply $mt->list( '/ip/address', interface => 'ether2' ), [ { '.id' => '*1' } ], 'list';
-  is_deeply $mt->set( '/interface', 'vlan#1', comment => 'x' ), { name => 'vlan#1' }, 'set';
+  is_deeply $mt->set( '/interface', 'ether1', comment => 'x' ), { name => 'ether1' }, 'set';
   is_deeply [ $mt->remove( '/ip/address', '*1' ) ], [], 'remove: empty list';
   my $err = exception { $mt->get('/missing') }; my $line = __LINE__;
   like $err, qr/\AWWW::MikroTik: 404 Not Found at \Q$file\E line $line\.\n\z/,
