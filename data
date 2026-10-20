@@ -1,0 +1,105 @@
+---
+claimed_at: 2026-10-20T20:44:15Z
+claimed_by: k16-escape-live
+class: standard
+completed: 2026-10-20T20:44:15Z
+created: 2026-10-20T20:10:08Z
+id: 16
+priority: medium
+started: 2026-10-20T20:10:50Z
+status: done
+tags:
+- bug
+- lib
+title: 'Live-Befund: RouterOS dekodiert Percent-Escapes im Pfad nicht — POD korrigieren,
+  unadressierbare Namen frueh ablehnen'
+updated: 2026-10-20T20:44:15Z
+---
+
+
+claimed_at: 2026-10-20T20:43:05Z
+claimed_by: k16-escape-live
+class: standard
+created: 2026-10-20T20:10:08Z
+id: 16
+priority: medium
+started: 2026-10-20T20:10:50Z
+status: review
+tags:
+- bug
+- lib
+title: 'Live-Befund: RouterOS dekodiert Percent-Escapes im Pfad nicht — POD korrigieren,
+  unadressierbare Namen frueh ablehnen'
+updated: 2026-10-20T20:43:05Z
+---
+
+Der offene Live-Punkt aus k14 ist beantwortet: am 2026-10-20 wurde gegen ein
+RouterOS-Geraet in der Version 7.18.2 gemessen. Die Messung selbst ist
+reproduzierbar beschrieben (unten), das Geraet ist unveraendert geblieben: es
+gab einen Vorher/Nachher-Snapshot der Konfiguration, und geschrieben wurde nur
+ein Wegwerf-Objekt in einem Pool, das danach ueber seine .id wieder geloescht
+wurde. Es ging dabei nie um einen produktiven Datensatz.
+
+GEMESSEN (Pfad-Segment gegen einen eben angelegten Datensatz):
+
+- "/" roh im Pfad            -> 400 Bad Request "no such command prefix"
+                               (der Router teilt den Pfad an der Stelle)
+- "%2F" (so schickt es der Client) -> 500 Internal Server Error (Name nicht gefunden)
+- PATCH auf den "%2F"-Namen -> 500;  PATCH auf die .id -> 200 (die .id wirkt unveraendert)
+- "%20" fuer einen echten Namen mit Leerzeichen -> 500
+- "vlan#1": "%23" und roh -> beide 500
+- "a%b": roh -> 200 (der Name wurde gefunden), "%25" -> 500
+
+SCHLUSS: RouterOS 7.18.2 dekodiert im REST-Pfad KEINE Percent-Escapes. Der
+Pfad wird Segment fuer Segment woertlich verglichen. Das Escaping des Clients
+macht einen Namen mit "/", Leerzeichen, "#" oder "%" also nicht adressierbar --
+es verwandelt nur die Fehlerklasse: ohne Escaping 400 (falscher Pfad), mit
+Escaping 500 (nicht gefunden).
+
+Damit ist die POD von set und remove an einer Stelle falsch: sie sagt, ein
+Name wie "vlan#1" adressiere den Datensatz "vlan#1" und nicht "vlan". Das ist
+weder so (500) noch richtig gerettet: ohne Escaping wuerde die Anfrage tatsaechlich
+den Datensatz "vlan" treffen (das war der Grund fuer das Escaping in k12).
+
+Ueber REST adressierbar sind damit nur:
+- die .id ("*1A") -- sie wirkt unveraendert und adressiert jeden Datensatz, und
+- Namen, die nur aus unreservierten Zeichen bestehen (A-Z, a-z, 0-9, "-", ".", "_", "~").
+Ein Name mit Leerzeichen (z. B. ein DHCP-Server "mein dhcp") ist nur ueber die
+.id erreichbar.
+
+AUFTRAG:
+1. POD von set und remove auf die gemessene Wahrheit umstellen. Das Escaping
+   bleibt, und es bleibt der Schutz gegen Pfadbruch, Query und Fragment; die
+   Zusage muss aber heissen: es garantiert EIN Pfadsegment, und ein Name, der
+   escaped werden muesste, wird vom Router NICHT gefunden, weil RouterOS die
+   Escapes nicht dekodiert. Nur die .id adressiert jeden Datensatz. Wenn im
+   Hausformat noetig, dort auch der Hinweis auf get/list: dort ist der Pfad
+   Rohtext, den der Aufrufer selbst baut.
+2. set/remove weisen einen solchen Namen frueh und klar ab, statt den Router
+   einen 500 produzieren zu lassen: croak mit einem Satz, der erklaert, dass
+   RouterOS die Escapes nicht dekodiert, und der auf die .id verweist.
+   Entscheidung des Koordinators, dieselbe Linie wie bei metaforge: croak statt
+   Warnung. Ausloeser ist genau der Fall, in dem das Escaping den Namen
+   veraendern wuerde, also ein Zeichen ausserhalb der unreservierten Menge
+   (nach dem fuehrenden '*' einer .id). Das Escaping selbst bleibt unveraendert.
+3. Ein Test haelt beides fest: die Escaping-Tabelle und der croak. Der Test
+   muss gegen das alte lib/ rot sein (Verhaltensfehler, kein "Can't locate").
+4. Changes-Eintrag unter {{$NEXT}}, ohne Kartennummer.
+
+NICHT in diesem Auftrag: eine Aenderung des Query-Wert-Verhaltens, ein zweiter
+Live-Test, jede Karte auf einem anderen Board, ein Release.
+
+OFFENER PUNKT (nicht erfinden, nicht beheben): es gibt ein zweites, nicht
+angeschlossenes RouterOS-Geraet, mit dem sich die Messung gegen eine andere
+Version wiederholen laesst, sobald es angeschlossen ist. Solange das nicht
+geschehen ist, gilt die Aussage fuer 7.18.2; die POD soll die Version
+nennen.
+
+Plan: der Ausloeser des croak ist die unveraenderte Escaping-Menge (unreserved) - die ID enthaelt nach einem fuehrenden '*' ein Zeichen ausserhalb davon. Die Escaping-Funktion selbst bleibt unveraendert und rein; die Pruefung kommt als eigener Schritt in set/remove, damit sie VOR dem Bau der Anfrage laeuft. Folge fuer den Test: ein Name mit reservierten Zeichen erreicht die Leitung nicht mehr, die Escaping-Tabelle wird deshalb auf dem Escaper festgehalten, der croak ueber set/remove.
+
+2026-10-20 20:34 OFFENER PUNKT bleibt offen, wie beauftragt: das zweite, nicht angeschlossene Geraet fuer eine Messung gegen eine andere Version. Die POD nennt die gemessene Version 7.18.2.
+
+2026-10-20 20:35 Fertig: Commit b18a24a auf k16-escape-live (Zweig von lokalem main, da0fe40). Enthalten: lib/WWW/MikroTik.pm (set/remove croaken frueh bei einem Namen, der escaped werden muesste; POD von set, remove, get, list und DESCRIPTION auf die gemessene Wahrheit umgestellt, RouterOS 7.18.2 genannt), t/15-encoding.t (Escaping-Tabelle und croak in einer Datei), t/60-seam.t (adressierbarer Name), README.md (falsche Aussage mitkorrigiert), Changes (ein Bullet neu, der k14-Bullet rewritten). Verifiziert: Rot-Beweis gegen das alte lib/ (35 von 82 Tests rot, Verhaltensfehler), danach prove -lr t/ gruen (11 Dateien, 213 Tests, t/90-live.t uebersprungen - MIKROTIK_TEST_HOST ungesetzt) und dzil test gruen (13 Dateien, 214 Tests). Kein Release, kein Push, keine neue Karte.
+
+
+2026-10-20 22:36 Koordination: umgesetzt in b18a24a, per ff-only auf main gemergt (Basis war der Tip von main). set/remove weisen jetzt einen Namen, der escaped werden muesste, mit einem croak ab, bevor ueberhaupt eine Anfrage gebaut wird; die Meldung nennt den Grund (RouterOS 7.18.2 dekodiert keine Percent-Escapes im REST-Pfad) und die .id als Weg. Das Escaping selbst bleibt unveraendert: es haelt die ID in EIN Pfadsegment und verhindert Query und Fragment. Die POD von set/remove/get/list und das README sagen jetzt genau das und nicht mehr, dass ein Name wie vlan#1 den Datensatz vlan#1 adressiere. Nachpruefung durch den Koordinator: roter Beweis selbst nachgefahren (t/15-encoding.t rot gegen das alte lib), Suite gruen (11 Dateien / 213 Tests, prove -lr t/), Konfigurationsvergleich des Geraets nach dem Test unveraendert (nur Laufzeitzaehler und die ARP-Tabelle haben sich bewegt, Uptime 56w4d -> 56w4d2h, kein Neustart). Offen bleibt die Gegenprobe auf dem zweiten, nicht angeschlossenen Geraet, sobald es angeschlossen ist.
