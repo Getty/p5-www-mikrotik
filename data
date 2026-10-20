@@ -1,0 +1,100 @@
+---
+class: standard
+completed: 2026-10-20T16:57:59Z
+created: 2026-10-20T16:26:23Z
+id: 15
+priority: medium
+started: 2026-10-20T16:57:59Z
+status: done
+tags:
+- release
+- prereq
+title: Ein Test, der die Voraussetzungen haelt, fehlt
+updated: 2026-10-20T16:57:59Z
+---
+
+Ein Test, der die Voraussetzungen haelt, fehlt.
+
+Andere Distributionen der WWW-Flotte pruefen mit t/cpanfile.t, dass jede
+Bibliothek, die der Code laedt, im cpanfile genannt ist. In diesem Repo gibt
+es keinen solchen Test: eine verlorene Voraussetzung faellt dann erst beim
+Laden der Bibliothek auf einer Maschine auf, auf der das Modul fehlt - nicht
+beim Bauen.
+
+Der Test entsteht neu nach dem Hausmuster (siehe p5-www-hetzner,
+p5-www-idrac, p5-www-keycloak): er liest das cpanfile, trennt die
+Laufzeit-Phase von der Test-Phase und haelt eine hart kodierte Liste fest -
+je Voraussetzung ein ok(). Wo Modul und Distribution auseinanderlaufen, zaehlt
+die Distribution: der Test akzeptiert deshalb beide Formen (in Klammern die
+zulaessigen Namen im cpanfile).
+
+Laufzeit:
+  HTTP::Request (HTTP::Request, HTTP::Message)
+  JSON::MaybeXS
+  Log::Any
+  LWP::Protocol::https
+  LWP::UserAgent
+  Moo
+  Types::Standard
+  URI
+  URI::Escape (URI::Escape, URI)
+  namespace::clean
+
+Test:
+  HTTP::Response (HTTP::Response, HTTP::Message, HTTP::Request)
+  JSON::MaybeXS
+  LWP::UserAgent
+  Log::Any::Test (Log::Any::Test, Log::Any)
+  Moo
+  Test::Fatal
+  Test::More
+  namespace::clean
+
+Regeln fuer den Test:
+- Eine Laufzeit-Voraussetzung muss in der Laufzeit-Phase stehen; ein Eintrag
+  nur in der Test-Phase installiert sie beim Anwenden nicht.
+- Eine Test-Voraussetzung wird akzeptiert, wenn sie in der Test-Phase oder in
+  der Laufzeit-Phase steht - die Laufzeit-Phase wird immer installiert.
+- Kernmodule gehoeren nicht in die Liste. Die Testhelfer im Repo (MockUA,
+  MockForgejo, Test::WWW::MikroTik::MockUA) sind keine Voraussetzungen.
+
+Am cpanfile:
+Alle genannten Voraussetzungen sind heute schon genannt - Log::Any::Test
+liegt in der Distribution Log::Any, die der Client ohnehin laedt, es steht nur
+nicht ausdruecklich in der Test-Phase. Es fehlt nur der Test; der Laufzeit-
+Block steht schon alphabetisch, der Test-Block ist es nicht (bring ihn in die
+Hausform: HTTP::Response, Log::Any::Test, Scalar::Util, Test::Fatal,
+Test::More).
+
+Wer Log::Any::Test trotzdem ausdruecklich in der Test-Phase nennen will, darf
+das (p5-www-hetzner macht es so) - es ist aber keine Voraussetzung fuer den
+Test.
+
+Der rote Beweis: der Test muss gegen das alte cpanfile rot sein. Belege ihn so
+und nenne das Ergebnis in der Abschlussmeldung:
+
+    cd <worktree>
+    cp cpanfile cpanfile.bak
+    git show main:cpanfile > cpanfile
+    prove -lr t/cpanfile.t     # muss rot sein
+    mv cpanfile.bak cpanfile
+    prove -lr t/cpanfile.t     # muss gruen sein
+
+cpanfile.bak ist nur eine Sicherung: sie wird nicht committet und am Ende
+geloescht.
+
+Aenderungen ausserhalb von cpanfile, t/cpanfile.t und Changes: nicht.
+Ein Changes-Eintrag unter {$NEXT} (ohne Kartennummern, bei 78 Spalten
+umbrochen). Commit-Betreff nennt die Karte als (k15), kein #15.
+
+2026-10-20 16:53 Decision (Log::Any::Test and the phase rule): the card's rule 'a test prerequisite is accepted in the test phase or in the runtime phase' cannot hold Log::Any::Test red against the old cpanfile - the runtime phase names the distribution Log::Any, so Log::Any::Test would already count as declared and the test would be green before the fix. Implemented the stricter reading: for the test list the runtime phase only counts when it names the module itself (declared('runtime', $module)), a distribution that merely ships the module does not count. So a module only the tests use has to be named in the test phase, which is exactly the cpanfile Hausform the card asks for (HTTP::Response, Log::Any::Test, Scalar::Util, Test::Fatal, Test::More). The runtime list still accepts the distribution name (URI::Escape counts as URI).
+
+2026-10-20 16:54 Red proof done in the worktree with the card's command sequence: against the old cpanfile (git show main:cpanfile) prove -lr t/cpanfile.t fails 1 of 18 - 'Log::Any::Test is a declared prerequisite for the tests' - and with the new cpanfile it passes 18 of 18. No 'Can't locate' in the red run. Full suite green: prove -lr t/ -> 11 files, 181 tests (90-live.t skipped, no router); dzil test -> 13 files, 182 tests (author-pod-syntax.t and release-changes_has_content.t skipped by the release plugin).
+
+2026-10-20 16:54 Also found: the card names MockForgejo as a test helper of this repo - it does not exist here (the helpers are MockUA and Test::WWW::MikroTik::MockUA), so that line reads like it was copied from another distribution. Not touched.
+
+2026-10-20 16:54 Done: t/cpanfile.t (new) reads the cpanfile, splits the runtime and the test phase and holds a hardcoded list - one ok() per prerequisite, the module or the distribution that ships it; cpanfile names Log::Any::Test in the test phase; Changes carries the entry. Commit da0fe40dcf369c9ed56d653a56c089544b67fbc4 on branch k15-mikrotik.
+
+2026-10-20 16:54 Done: t/cpanfile.t holds the prerequisites (runtime and test phase, one ok() per module or the distribution that ships it); cpanfile names Log::Any::Test in the test phase; Changes entry added. Verified: red against the old cpanfile (1 of 18 fails), green with the new one (18 of 18), prove -lr t/ 181 tests green, dzil test 182 tests green. Commit da0fe40dcf369c9ed56d653a56c089544b67fbc4 on k15-mikrotik.
+
+Koordination: der Commit da0fe40 steht auf main (ff-only gemergt). Der rote Beweis wurde nachgeprueft: gegen das alte cpanfile aus main ist 1 von 18 Tests rot (Log::Any::Test steht in der Test-Phase nicht im cpanfile), mit dem neuen cpanfile sind alle 18 gruen. Suite offline: 11 Dateien, 181 Tests, PASS.
