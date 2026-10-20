@@ -37,4 +37,4 @@ Revision history for WWW-MikroTik
       verbs
     - a 3xx response is an error and a redirect is never followed: the default
       ua has max_redirect 0, so the Basic auth header is not resent to a
-      Location (k13)
+      Location
