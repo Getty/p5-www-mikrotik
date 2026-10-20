@@ -11,6 +11,7 @@ use Log::Any qw( $log );
 use LWP::UserAgent;
 use Types::Standard qw( Bool Enum Int Maybe Str );
 use URI;
+use URI::Escape qw( uri_escape );
 use namespace::clean;
 
 our $VERSION = '0.001';
@@ -274,7 +275,7 @@ with C<%2F> matched exactly that record (confirmed against RouterOS 7.18.2).
 The path is not touched beyond what L<URI> escapes on its own, so a C<*>
 stays a C<*> - and a C<?> or C<#> in it still starts a query string or a
 fragment: C<$path> is URL syntax here, not a single segment (L</set> and
-L</remove> escape their C<$id> for you).
+L</remove> percent-encode their C<$id> as one path segment for you).
 
 The path, the query keys and the query values are character strings, like
 the values in C<$body>: they are encoded to UTF-8 before L<URI> percent-escapes
@@ -488,15 +489,19 @@ sub set {
     $mt->set('/ip/address', $rec->{'.id'}, comment => 'uplink');
 
 C<< patch("$path/$id", \%data) >> - console C<set>. C<$id> is the record's
-C<.id> (C<*1A>) or, on menus that accept it, its name, and it is one path
-segment: C<%>, C<#> and C<?> in it are escaped (C<%25>, C<%23>, C<%3F>), so
-C<vlan#1> addresses the record C<vlan#1> and not C<vlan>. A space and
-non-ASCII characters are escaped as anywhere else in the path (C<%20>, UTF-8),
-and the C<*> of an C<.id> stays a literal C<*> - URL-encoding it turns a normal
-request into a 404 that looks like "record not found". Pass C<$id> exactly as
-the router returned it, never URL-encoded yourself. A C</> in C<$id> is not
-escaped and adds path segments. Returns the full
-updated record, not just the changed fields, with the same
+C<.id> (C<*1A>) or, on menus that accept it, its name, and it goes into the
+URL as one path segment: the whole of it is percent-encoded (UTF-8), so C<%>,
+C<#>, C<?>, C</>, a space and non-ASCII characters all go out as
+percent-escapes (C<%25>, C<%23>, C<%3F>, C<%2F>, C<%20>, C<%C3%BC>).
+C<vlan#1> therefore addresses the record C<vlan#1> and not C<vlan>, and a
+name with a slash in it does not turn into two path segments. The only
+character left as it is the leading C<*> of an C<.id> - the router reads it
+as the id marker, and a C<%2A> turns a normal request into a 404 that looks
+like "record not found". Pass C<$id> exactly as the router returned it, never
+URL-encoded yourself. The encoding happens in one place, in the segment
+escaper that C<set> and C<remove> share; every other verb takes the path as
+given, where it is URL syntax and a C<?> starts a query string (L</request>).
+Returns the full updated record, not just the changed fields, with the same
 all-values-are-strings contract as C<list>.
 
 =cut
@@ -511,9 +516,9 @@ sub remove {
     $mt->remove('/ip/address', $rec->{'.id'});
 
 C<< delete("$path/$id") >> - console C<remove>. C<$id> is the C<.id>
-(C<*1A>) or name, one path segment escaped exactly as under C<set> - the
-C<*> stays literal, C<%>, C<#> and C<?> are escaped. Returns nothing on
-success.
+(C<*1A>) or name, one path segment percent-encoded exactly as under C<set> -
+the whole id is escaped (UTF-8), the leading C<*> of an C<.id> stays literal.
+Returns nothing on success.
 
 =cut
 
@@ -581,14 +586,16 @@ sub _uri {
   return $uri;
 }
 
-# A record id as one path segment for set/remove: escape what URI would
-# otherwise read as URL syntax ('#' fragment, '?' query) or as an existing
-# escape ('%'). '*' stays literal - RouterOS answers %2A with a 404. Space and
-# non-ASCII are left to _uri/URI; '/' is passed through as it is.
+# A record id as one path segment for set/remove: the whole id is
+# percent-encoded (UTF-8), '/' included, so it can never end the segment, start
+# a query or a fragment, or be read as an escape. Only the leading '*' of an
+# .id stays literal - RouterOS reads it as the id marker and answers %2A with
+# a 404.
 sub _segment {
   my ( $self, $id ) = @_;
-  ( my $segment = $id ) =~ s/([%#?])/sprintf('%%%02X', ord $1)/ge;
-  return $segment;
+  my $marker = '';
+  $marker = '*' if $id =~ s{\A\*}{};
+  return $marker.uri_escape( encode('UTF-8', $id), '^-A-Za-z0-9\-._~' );
 }
 
 sub _croak_response {

@@ -207,9 +207,11 @@ subtest 'request() keeps a "?" in a caller-built path' => sub {
 
 #### The id is ONE path segment in set and remove
 #
-# Intended contract: '#', '?' and '%' in the id are escaped (a '#' would
-# otherwise start a fragment and a '?' a query, so the request would hit
-# another record), '*' stays a literal '*'. Route keys use the escaped path.
+# Intended contract: the whole id is percent-encoded as one path segment
+# (UTF-8) - '%', '#', '?', '/', a space and non-ASCII characters all go out
+# as percent-escapes, so the id can never end the segment, start a query or a
+# fragment, or be read as an escape. The leading '*' of an .id stays a literal
+# '*'. Route keys use the escaped path.
 
 my @segments = (
   [ 'hash',            'vlan#1',    'vlan%231' ],
@@ -219,6 +221,15 @@ my @segments = (
   [ 'all three',       'a#b?c%d',   'a%23b%3Fc%25d' ],
   [ 'space',           'my bridge', 'my%20bridge' ],
   [ 'star with hash',  '*1#A',      '*1%23A' ],
+  [ 'slash',           'a/b',       'a%2Fb' ],
+  [ 'equals',          'a=b',       'a%3Db' ],
+  [ 'plus',            'a+b',       'a%2Bb' ],
+  [ 'ampersand',       'a&b',       'a%26b' ],
+  [ 'comma',           'a,b',       'a%2Cb' ],
+  [ 'colon',           'a:b',       'a%3Ab' ],
+  [ 'at sign',         'a@b',       'a%40b' ],
+  [ 'star in a name',  'eth*1',     'eth%2A1' ],
+  [ 'non-ASCII',       "B\x{fc}ro", 'B%C3%BCro' ],
 );
 
 for my $case (@segments) {
@@ -257,8 +268,8 @@ for my $case (@segments) {
 
 subtest 'set/remove with "a?b=c": the ?b=c is not a query string' => sub {
   my $ua = Test::WWW::MikroTik::MockUA->new( routes => {
-    'PATCH /rest/interface/a%3Fb=c'  => { name => 'x' },
-    'DELETE /rest/interface/a%3Fb=c' => HTTP::Response->new(200)
+    'PATCH /rest/interface/a%3Fb%3Dc'  => { name => 'x' },
+    'DELETE /rest/interface/a%3Fb%3Dc' => HTTP::Response->new(200)
   } );
   my $mt = _mt( ua => $ua );
 
@@ -267,8 +278,27 @@ subtest 'set/remove with "a?b=c": the ?b=c is not a query string' => sub {
 
   for my $req ( @{ $ua->requests } ) {
     is $req->uri->query, undef, $req->method.': no query string';
-    like $req->uri->path, qr{\A/rest/interface/a%3Fb(?:=|%3D)c\z},
+    like $req->uri->path, qr{\A/rest/interface/a%3Fb%3Dc\z},
       $req->method.': the whole id is the last path segment';
+  }
+};
+
+subtest 'set/remove: a slash in the id does not add a path segment' => sub {
+  my $ua = Test::WWW::MikroTik::MockUA->new( routes => {
+    'PATCH /rest/interface/a%2Fb'  => { name => 'x' },
+    'DELETE /rest/interface/a%2Fb' => HTTP::Response->new(200)
+  } );
+  my $mt = _mt( ua => $ua );
+
+  is exception { $mt->set( '/interface', 'a/b', comment => 'x' ) }, undef,
+    'set hit the one-segment route';
+  is exception { $mt->remove( '/interface', 'a/b' ) }, undef,
+    'remove hit the one-segment route';
+
+  for my $req ( @{ $ua->requests } ) {
+    is $req->uri->path, '/rest/interface/a%2Fb', $req->method.': the id is one segment';
+    my @parts = split m{/}, $req->uri->path;
+    is scalar @parts, 4, $req->method.': no extra path segment';
   }
 };
 
