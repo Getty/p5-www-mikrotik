@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-10-14T01:43:27Z
+created: 2026-10-03T02:35:31Z
+id: 13
+priority: medium
+started: 2026-10-13T20:54:25Z
+status: done
+tags:
+- question
+title: 'Entscheidung: 3xx-Antworten und Redirects (LWP folgt GET-Redirects mit Basic-Auth)'
+updated: 2026-10-20T15:53:59Z
+---
+
+parse_response behandelt 3xx als Erfolg (Nicht-JSON-Body croakt, leerer Body = kein Wert). Das Standard-LWP folgt GET-Redirects und sendet den Basic-Auth-Header mit; Net::Async::MikroTik setzt max_redirects 0. Getty entscheidet: angleichen (LWP max_redirect 0 bzw. 3xx als Fehler) oder so lassen.
+
+2026-10-13 20:55 VON GETTY ZU BESTÄTIGEN (angleichende Variante, Commit 264f010 auf Branch worktree-k13-redirects, revertierbar). Geändert: lib/WWW/MikroTik.pm — Default-ua mit max_redirect 0; parse_response croakt ab Status 300 (vorher ab 400; 3xx mit leerem Body war stiller Erfolg). POD/README/Changes angepasst. Gemessen: prove -lr t grün (10 Dateien, 144 Tests, 90-live übersprungen); die neuen Tests (05-constructor max_redirect + 'does not follow a redirect' per request_send-Handler: genau 1 Request; 30-responses: 301/302/307 croaken) sind gegen altes lib/ rot (05: Tests 5-6, 30: Test 28). Async-Gegenstück ~/dev/p5-net-async-mikrotik: setzt max_redirects 0 und reicht die Antwort an WWW::MikroTik::parse_response; dort endete 3xx bisher nur bei nicht-JSON-Body als Fehler (POD: 'fails as a non-JSON response'), ein 3xx mit leerem Body war stiller Erfolg. Mit dieser Änderung ist es dort automatisch ein Fehler (Abweichung nur im POD-Wortlaut, nicht geändert). Offen: (1) Bestätigung der Entscheidung; (2) Async-POD 'fails as a non-JSON response' wäre dann ungenau; (3) eine Fehlermeldung nennt die Location bewusst nicht.
+
+2026-10-20 15:53 2026-10-20 KOORDINATOR: Die offenen Punkte der Karte sind erledigt. (1) Getty bestaetigt am 2026-10-20 die Entscheidung: es bleibt bei max_redirect 0 und 3xx als Fehler. (2) Die POD des Async-Zwillings ist am 2026-10-20 im Repo p5-net-async-mikrotik korrigiert (Commit 9c5729c 'Name the 3xx as an error in the POD'): eine Fehlerschmelze nennt jetzt 300 als Schwelle, und ein Redirect scheitert als Statusfehler statt als Nicht-JSON-Antwort. (3) Die Fehlermeldung nennt die Location weiterhin bewusst nicht - das bleibt so, das ist Absicht (die Location kann ein fremder Host sein, dessen URL nicht in Logs gehoert).
