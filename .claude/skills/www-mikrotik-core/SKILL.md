@@ -96,6 +96,36 @@ Failures `croak` with `WWW::MikroTik: <status> <message>: <detail>` — the
 three fields of the router's error object. Catch with `eval`/`Try::Tiny`;
 there is no error class in this distribution.
 
+## Hazards — the mechanisms behind the short rules
+
+**The live test talks to a real router.** `t/90-live.t` is opt-in: it does
+`plan skip_all` unless `MIKROTIK_TEST_HOST` is set. The optional siblings are
+`MIKROTIK_TEST_USER`, `MIKROTIK_TEST_PASSWORD`, `MIKROTIK_TEST_VERIFY_SSL`,
+`MIKROTIK_TEST_SCHEME`, `MIKROTIK_TEST_PORT`. An agent never sets that
+variable and never widens the file — read-only calls only, no `add`/`set`/
+`remove`/`cmd` that changes state. A router is production network gear: a
+stray `remove` is an outage, not a failed test. The default suite must pass
+with the live test skipped; a run that only works with the environment set is
+not a green run.
+
+**Plain `prove -l t/` is not recursive.** It skips the tests in the
+subdirectories of `t/` silently and exits 0 — the suite reports green
+without ever running them. `t/lib/` already exists, so the trap is one
+subdirectory away. Use `dzil test` or `prove -lr t/`.
+
+**An untracked file does not exist for dzil.** `[@Author::GETTY]` gathers via
+`Git::GatherDir`, which takes its file list from git. A new module or test
+that was never `git add`ed is missing from `dzil build` and from the release
+tarball — while `prove` runs it happily from the working tree. `git add` new
+files as soon as they exist; `git status` is the last check before any release.
+
+**The shared skills are install artifacts.** Everything under
+`.claude/skills/` except `www-mikrotik-core` and its `references/` comes from
+the shared library via `skilletor`; the next `skilletor sync` overwrites it.
+An `Edit`/`Write` on such a file detaches it silently — the change lives only
+in this checkout and is gone at the next sync. Only `www-mikrotik-core` is
+owned here; everything else changes in its home repo via `manage-skills`.
+
 ## Repo
 
 `p5-www-mikrotik/` — `WWW::MikroTik` (Moo, `LWP::UserAgent`). The intended
