@@ -1,17 +1,17 @@
-# WWW::MikroTik — Umsetzungsplan
+# WWW::MikroTik — Implementation plan
 
-Sehr einfacher Perl-Wrapper um die RouterOS-REST-API, nach dem Muster von
-[`WWW::Hetzner`](../p5-www-hetzner/) — aber bewusst ohne dessen Maschinerie:
-**eine Klasse**, kein Entity-Layer, keine IO-Rolle, kein CLI.
+A very simple Perl wrapper around the RouterOS REST API, following the pattern of
+[`WWW::Hetzner`](../p5-www-hetzner/) — but deliberately without its machinery:
+**one class**, no entity layer, no IO role, no CLI.
 
-- **API-Doku:** https://help.mikrotik.com/docs/spaces/ROS/pages/47579162/REST+API
-  — Digest mit allen Beispielen in `.claude/skills/perl-www-mikrotik/references/rest-api.md`
-- **Base URL:** `https://<host>/rest` (www-ssl, Default) · `http://<host>/rest` ab RouterOS 7.9
-- **Auth:** HTTP Basic mit Console-User
-- **Besonderheiten:** alle Werte sind Strings · `.id` = `*<hex>` · PUT = add, POST = Kommando ·
-  60-s-Timeout, keine Streaming-Kommandos
+- **API docs:** https://help.mikrotik.com/docs/spaces/ROS/pages/47579162/REST+API
+  — digest with all examples in `.claude/skills/perl-www-mikrotik/references/rest-api.md`
+- **Base URL:** `https://<host>/rest` (www-ssl, default) · `http://<host>/rest` from RouterOS 7.9
+- **Auth:** HTTP Basic with a console user
+- **Peculiarities:** all values are strings · `.id` = `*<hex>` · PUT = add, POST = command ·
+  60 s timeout, no streaming commands
 
-Board dazu: `karr board` (jede Phase ist ein Ticket).
+Board for it: `karr board` (each phase is a ticket).
 
 ---
 
@@ -20,90 +20,90 @@ Board dazu: `karr board` (jede Phase ist ein Ticket).
 - [x] `dist.ini` (`[@Author::GETTY]`, `name = WWW-MikroTik`)
 - [x] `cpanfile`, `Changes`, `.gitignore`, `LICENSE`, `README.md`
 - [x] `lib/WWW/MikroTik.pm` Stub + `t/00-load.t`
-- [x] `.claude/` — Agenten, Rules, Skills (`perl-www-mikrotik` + Hardlinks), `briefing`
-- [x] `git init`, karr-Board
-- [ ] Erster Commit (macht der Maintainer)
+- [x] `.claude/` — agents, rules, skills (`perl-www-mikrotik` + hardlinks), `briefing`
+- [x] `git init`, karr board
+- [ ] First commit (done by the maintainer)
 
-## Phase 1 — Client-Klasse `WWW::MikroTik`
+## Phase 1 — Client class `WWW::MikroTik`
 
-Eine Moo-Klasse, `namespace::clean`, `Log::Any` für Debug-Logging.
+One Moo class, `namespace::clean`, `Log::Any` for debug logging.
 
-**Attribute** (alle `ro`, Types::Standard):
+**Attributes** (all `ro`, Types::Standard):
 
-| Attribut | Typ | Default | Zweck |
+| Attribute | Type | Default | Purpose |
 |---|---|---|---|
-| `host` | Str, required | — | Router-Adresse (IP oder Hostname) |
-| `user` | Str | `'admin'` | Console-User |
-| `password` | Str | `''` | Console-Passwort (RouterOS-Default: leer) |
-| `scheme` | Enum[https,http] | `'https'` | `http` nur für Tests/Lab |
-| `port` | Maybe[Int] | undef | nur setzen, wenn nicht Standardport |
-| `verify_ssl` | Bool | `1` | `0` für selbstsignierte Lab-Router |
-| `timeout` | Int | `60` | LWP-Timeout; RouterOS bricht selbst nach 60 s ab |
+| `host` | Str, required | — | Router address (IP or hostname) |
+| `user` | Str | `'admin'` | Console user |
+| `password` | Str | `''` | Console password (RouterOS default: empty) |
+| `scheme` | Enum[https,http] | `'https'` | `http` only for tests/lab |
+| `port` | Maybe[Int] | undef | set only when not the standard port |
+| `verify_ssl` | Bool | `1` | `0` for self-signed lab routers |
+| `timeout` | Int | `60` | LWP timeout; RouterOS aborts on its own after 60 s |
 | `base_url` | lazy | `"$scheme://$host[:$port]/rest"` | Builder `_build_base_url` |
-| `ua` | lazy | `LWP::UserAgent->new(...)` | **der Test-Seam** — alles mit `request($req)` → `HTTP::Response` |
+| `ua` | lazy | `LWP::UserAgent->new(...)` | **the test seam** — anything with `request($req)` → `HTTP::Response` |
 | `_json` | lazy | `JSON::MaybeXS->new(canonical => 1, utf8 => 1)` | |
 
-**Kern:** `request($method, $path, $body, %query)`
+**Core:** `request($method, $path, $body, %query)`
 
-- [x] Pfad normalisieren: führenden `/` erzwingen, `.id`-Segmente (`*1A`) unverändert
-      lassen (nicht URL-encoden), `base_url . $path`
-- [x] `%query` → Query-String (`URI->query_form`); `.proplist` als Arrayref → `join ','`
-- [x] Body (Hashref) → JSON, `Content-Type: application/json`
+- [x] Normalize the path: force a leading `/`, leave `.id` segments (`*1A`) unchanged
+      (do not URL-encode them), `base_url . $path`
+- [x] `%query` → query string (`URI->query_form`); `.proplist` as arrayref → `join ','`
+- [x] Body (hashref) → JSON, `Content-Type: application/json`
 - [x] Basic Auth via `$req->authorization_basic($user, $password)`
-- [x] Antwort: leerer Body → `undef`; sonst `decode_json`
-- [x] Fehler (Status ≥ 400): JSON `{error,message,detail}` lesen, sonst Status-Line;
-      `croak 'WWW::MikroTik: '.$status.' '.$message.(': '.$detail)` — kein Error-Objekt
-- [x] `Log::Any`: `debug` für Request-Zeile und Body, `info` für `METHOD path -> status`
+- [x] Response: empty body → `undef`; otherwise `decode_json`
+- [x] Errors (status ≥ 400): read JSON `{error,message,detail}`, otherwise the status line;
+      `croak 'WWW::MikroTik: '.$status.' '.$message.(': '.$detail)` — no error object
+- [x] `Log::Any`: `debug` for request line and body, `info` for `METHOD path -> status`
 
-**HTTP-Verben** (je eine Zeile auf `request`):
+**HTTP verbs** (one line each on top of `request`):
 
 - [x] `get($path, %query)` · `put($path, \%data)` · `patch($path, \%data)` ·
       `delete($path)` · `post($path, \%data)`
 
-**RouterOS-Verben** (die eigentliche API für Nutzer):
+**RouterOS verbs** (the actual API for users):
 
 - [x] `list($path, %filter)` → `get`
-- [x] `add($path, %data)` → `put`, gibt den neuen Record zurück
+- [x] `add($path, %data)` → `put`, returns the new record
 - [x] `set($path, $id, %data)` → `patch("$path/$id")`
 - [x] `remove($path, $id)` → `delete("$path/$id")`
-- [x] `cmd($path, %args)` → `post`; Arrayref-Werte (z. B. `.proplist`) unverändert durchreichen
+- [x] `cmd($path, %args)` → `post`; pass arrayref values (e.g. `.proplist`) through unchanged
 - [x] `print($path, proplist => \@, query => \@, %args)` → `cmd("$path/print", '.proplist' => …, '.query' => …)`
 
-**Nicht bauen:** Boolean/Zahl-Konvertierung (RouterOS liefert und nimmt Strings —
-`"true"`/`"false"` sind der Vertrag), Entity-Klassen, Retry, Pagination (gibt es nicht).
+**Do not build:** boolean/number conversion (RouterOS returns and accepts strings —
+`"true"`/`"false"` are the contract), entity classes, retry, pagination (does not exist).
 
-**POD** inline (`=attr`/`=method`, `# ABSTRACT:`), SYNOPSIS = das Beispiel aus dem
-Skill `perl-www-mikrotik`.
+**POD** inline (`=attr`/`=method`, `# ABSTRACT:`), SYNOPSIS = the example from the
+skill `perl-www-mikrotik`.
 
-## Phase 2 — Tests (ohne Router)
+## Phase 2 — Tests (without a router)
 
-- [x] `t/lib/Test/WWW/MikroTik/MockUA.pm` — Moo-Klasse mit `request($http_request)`:
-      Routen-Hash `"METHOD /rest/pfad" => Hashref | Arrayref | HTTP::Response | CODE`,
-      zeichnet jeden Request auf (`requests`-Arrayref) für Assertions auf Methode, URL,
-      Header, Body-Bytes
-- [x] `t/10-request.t` — URL-Bau (Query, `.id` im Pfad, Port, Scheme), Basic-Auth-Header,
-      Content-Type, Body-JSON kanonisch
-- [x] `t/20-verbs.t` — jedes Verb → richtige Methode + Pfad; `add` ist PUT, `set` ist PATCH
-- [x] `t/30-responses.t` — Listen/Objekt/leer; Fehler croaken mit Status, message, detail
-      (Fixtures 1:1 aus `references/rest-api.md`)
-- [x] `t/40-print.t` — `.proplist` String vs. Liste, `.query`-Stack unverändert
-- [x] optional `t/90-live.t` — nur wenn `MIKROTIK_TEST_HOST` (+ `_USER`/`_PASSWORD`)
-      gesetzt, sonst `skip_all`; **nur lesende Aufrufe** (`/system/resource/print`)
+- [x] `t/lib/Test/WWW/MikroTik/MockUA.pm` — Moo class with `request($http_request)`:
+      route hash `"METHOD /rest/path" => hashref | arrayref | HTTP::Response | CODE`,
+      records every request (`requests` arrayref) for assertions on method, URL,
+      headers, body bytes
+- [x] `t/10-request.t` — URL building (query, `.id` in the path, port, scheme), Basic auth header,
+      Content-Type, canonical body JSON
+- [x] `t/20-verbs.t` — each verb → correct method + path; `add` is PUT, `set` is PATCH
+- [x] `t/30-responses.t` — list/object/empty; errors croak with status, message, detail
+      (fixtures 1:1 from `references/rest-api.md`)
+- [x] `t/40-print.t` — `.proplist` string vs. list, `.query` stack unchanged
+- [x] optional `t/90-live.t` — only when `MIKROTIK_TEST_HOST` (+ `_USER`/`_PASSWORD`) is
+      set, otherwise `skip_all`; **read-only calls only** (`/system/resource/print`)
 
-## Phase 3 — Release-Vorbereitung
+## Phase 3 — Release preparation
 
-- [x] `Changes` unter `{{$NEXT}}` vollständig
-- [x] `README.md` aus SYNOPSIS aktualisieren
-- [x] `dzil build` + `dzil test` sauber; `git status` leer (Git::GatherDir nimmt nur
-      getrackte Dateien mit)
-- [x] `www-mikrotik-release-checker` laufen lassen
-- [ ] Release **nur durch den Maintainer**
+- [x] `Changes` complete under `{{$NEXT}}`
+- [x] Update `README.md` from the SYNOPSIS
+- [x] `dzil build` + `dzil test` clean; `git status` empty (Git::GatherDir only picks up
+      tracked files)
+- [x] Run `www-mikrotik-release-checker`
+- [ ] Release **by the maintainer only**
 
-## Später / bewusst offen
+## Later / deliberately open
 
 - `bin/mikrotik.pl` (MooX::Cmd) — `mikrotik get /ip/address`, `add`, `set`, `remove`,
-  `cmd` — nur wenn sich ein Bedarf zeigt
-- `Net::Async::MikroTik` als Schwester-Dist: `request` überschreiben, Rest teilen —
-  erst dann über eine IO-Rolle wie bei Hetzner nachdenken
-- Helfer für die häufigsten Menüs (`/ip/address`, `/ip/firewall/*`, `/interface`) —
-  nur als dünne Methoden, keine Entity-Klassen
+  `cmd` — only if a need shows up
+- `Net::Async::MikroTik` as a sister dist: override `request`, share the rest —
+  only then think about an IO role as in Hetzner
+- Helpers for the most common menus (`/ip/address`, `/ip/firewall/*`, `/interface`) —
+  only as thin methods, no entity classes
