@@ -13,7 +13,8 @@ router. Never `dzil release` without explicit permission.
 ## Delegation
 
 Delegate behavior-relevant code to the right agent instead of touching it yourself —
-the principle, the lanes and this repo's hazards are in `.claude/rules/www-mikrotik-rules.md`.
+the delegation lock and the publish gate are shared house rules (skilletor bundle
+`getty-cpan-dist@getty`); the lanes and this repo's hazards are in `.claude/rules/www-mikrotik-rules.md`.
 
 | Task | Agent |
 |---|---|
