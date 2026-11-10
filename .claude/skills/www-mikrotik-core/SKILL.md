@@ -124,7 +124,7 @@ files as soon as they exist; `git status` is the last check before any release.
 the shared library via `skilletor`; the next `skilletor sync` overwrites it.
 An `Edit`/`Write` on such a file detaches it silently — the change lives only
 in this checkout and is gone at the next sync. Only `www-mikrotik-core` is
-owned here; everything else changes in its home repo via `manage-skills`.
+owned here; everything else changes in its home repo.
 
 ## Repo
 

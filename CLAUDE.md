@@ -26,5 +26,5 @@ the delegation lock and the publish gate are shared house rules (skilletor bundl
 The agents carry their conventions via `briefing.skills` (see `.claude/agents/`); the
 main agent delegates rather than loading them. Skill sources live in `.claude/skills/` —
 `www-mikrotik-core` is this repo's own (the REST API and the module's intended shape),
-the rest are hardlinks from the shared library (edit them only via `manage-skills`, never
-with Edit/Write). Work is tracked on the local `karr` board.
+the rest are installed by skilletor from `.claude/skilletor.json` and change in their
+source repos. Work is tracked on the local `karr` board.
