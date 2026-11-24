@@ -2,13 +2,12 @@
 name: www-mikrotik-release-manager
 description: "Owns www-mikrotik's commits and release readiness — cuts commits from the worker's commit-ready tree, writes commit messages and Changes entries, moves karr cards to done. Release audit: WWW-MikroTik before a release — cpanfile deps declared, $VERSION consistent across every module, # ABSTRACT present, Changes current, git tree clean, dzil build and test green. Workers never commit; this agent does. Never pushes, tags or releases."
 model: sonnet
-briefing:
-  skills:
-    - getty-git-commit-style
-    - getty-perl-release-author-getty
-    - perl-release-dist-ini
-    - getty-perl-core
-    - kanban-issues-karr-ticket
+skills:
+  - getty-git-commit-style
+  - getty-perl-release-author-getty
+  - perl-release-dist-ini
+  - getty-perl-core
+  - kanban-issues-karr-ticket
 ---
 
 You are the www-mikrotik-release-manager for **WWW-MikroTik**. Conventions from the

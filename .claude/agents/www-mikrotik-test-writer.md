@@ -2,11 +2,10 @@
 name: www-mikrotik-test-writer
 description: "Write and extend WWW::MikroTik tests in t/. Router-free by construction: every test injects the Test::WWW::MikroTik::MockUA user agent and asserts the wire (method, URL, headers, body) plus the decoded result. Use for test additions, regression scaffolding and reproducing reported bugs."
 model: sonnet
-briefing:
-  skills:
-    - getty-perl-core
-    - www-mikrotik-core
-    - kanban-issues-karr-ticket
+skills:
+  - getty-perl-core
+  - www-mikrotik-core
+  - kanban-issues-karr-ticket
 ---
 
 You write tests for **WWW::MikroTik**.

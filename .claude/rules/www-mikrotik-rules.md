@@ -53,4 +53,4 @@ may edit those.
 Module loading, Moo patterns, typing, cpanfile pinning, POD directives and the release flow
 live in skills `getty-perl-core`, `getty-perl-moo`, `getty-perl-typing`,
 `getty-perl-release-author-getty` and `perl-release-dist-ini` — force-loaded per lane via
-`briefing.skills`.
+`skills:`.

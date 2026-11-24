@@ -23,7 +23,7 @@ the delegation lock and the publish gate are shared house rules (skilletor bundl
 | POD in the house format | `www-mikrotik-doc-writer` |
 | Commits, `Changes`, card → done, pre-release audit | `www-mikrotik-release-manager` |
 
-The agents carry their conventions via `briefing.skills` (see `.claude/agents/`); the
+The agents carry their conventions via `skills:` (see `.claude/agents/`); the
 main agent delegates rather than loading them. Skill sources live in `.claude/skills/` —
 `www-mikrotik-core` is this repo's own (the REST API and the module's intended shape),
 the rest are installed by skilletor from `.claude/skilletor.json` and change in their

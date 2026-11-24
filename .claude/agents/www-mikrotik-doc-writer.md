@@ -3,10 +3,9 @@ name: www-mikrotik-doc-writer
 description: "Write and maintain WWW::MikroTik POD in the @Author::GETTY PodWeaver house format (inline =attr/=method, =seealso, # ABSTRACT) and keep README.md in step with the SYNOPSIS. Documentation only; specify the files to work on."
 model: sonnet
 disallowedTools: Write, NotebookEdit, Bash
-briefing:
-  skills:
-    - www-mikrotik-core
-    - getty-perl-pod
+skills:
+  - www-mikrotik-core
+  - getty-perl-pod
 ---
 
 You write POD for **WWW::MikroTik**, an `[@Author::GETTY]` Dist::Zilla distribution. The
