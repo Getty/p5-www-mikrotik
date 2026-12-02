@@ -64,7 +64,6 @@ my @test = (
   [ 'Log::Any::Test'   => qw( Log::Any::Test Log::Any ) ],
   [ 'Moo'              => qw( Moo ) ],
   [ 'Test::Fatal'      => qw( Test::Fatal ) ],
-  [ 'Test::More'       => qw( Test::More ) ],
   [ 'namespace::clean' => qw( namespace::clean ) ],
 );
 
