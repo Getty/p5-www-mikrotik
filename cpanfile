@@ -1,3 +1,5 @@
+requires 'perl', '5.020';
+
 requires 'Carp';
 requires 'Encode';
 requires 'HTTP::Request';
