@@ -36,6 +36,8 @@ my $ifs   = $mt->print('/interface', proplist => [qw( name type )],
 cpanm WWW::MikroTik
 ```
 
+Requires perl 5.020 and RouterOS 7.1 or later.
+
 From a checkout:
 
 ```bash
@@ -172,7 +174,8 @@ exception is `public-key`, which stays visible; look-alikes such as
 `passthrough`, `keepalive` or `key-size` are not masked. The request itself is
 sent unchanged. Secrets under names outside that rule (an SNMP community's
 `name`, say), in nested values, in `.query` words or in the path are logged as
-sent. Basic auth credentials and
+sent. The debug lines are only built when the logger has `debug` enabled.
+Basic auth credentials and
 successful response bodies are never logged; the `error` line carries the
 router's error text and, for a non-JSON body, the decoder's reason, which may
 quote the start of that body.

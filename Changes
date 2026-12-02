@@ -10,7 +10,7 @@ Revision history for WWW-MikroTik
       (.proplist / .query)
     - Values pass through as the strings RouterOS sends and expects; nothing
       is converted in either direction
-    - A response status of 400 or higher croaks with the status, message and
+    - A response status of 300 or higher croaks with the status, message and
       detail of the router's JSON error object, or with the HTTP status line
       when there is none (non-JSON body, unreachable router, TLS error)
     - A success status with a body that is not JSON croaks with the module

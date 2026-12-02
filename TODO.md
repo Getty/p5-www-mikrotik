@@ -1,11 +1,14 @@
 # WWW::MikroTik — Implementation plan
 
+> History, superseded by README/POD. The code is the truth; this file is not in the
+> tarball.
+
 A very simple Perl wrapper around the RouterOS REST API, following the pattern of
 [`WWW::Hetzner`](../p5-www-hetzner/) — but deliberately without its machinery:
 **one class**, no entity layer, no IO role, no CLI.
 
 - **API docs:** https://help.mikrotik.com/docs/spaces/ROS/pages/47579162/REST+API
-  — digest with all examples in `.claude/skills/perl-www-mikrotik/references/rest-api.md`
+  — digest with all examples in `.claude/skills/www-mikrotik-core/references/rest-api.md`
 - **Base URL:** `https://<host>/rest` (www-ssl, default) · `http://<host>/rest` from RouterOS 7.9
 - **Auth:** HTTP Basic with a console user
 - **Peculiarities:** all values are strings · `.id` = `*<hex>` · PUT = add, POST = command ·
@@ -20,7 +23,7 @@ Board for it: `karr board` (each phase is a ticket).
 - [x] `dist.ini` (`[@Author::GETTY]`, `name = WWW-MikroTik`)
 - [x] `cpanfile`, `Changes`, `.gitignore`, `LICENSE`, `README.md`
 - [x] `lib/WWW/MikroTik.pm` Stub + `t/00-load.t`
-- [x] `.claude/` — agents, rules, skills (`perl-www-mikrotik` + hardlinks), `briefing`
+- [x] `.claude/` — agents, rules, skills (`www-mikrotik-core` + skilletor installs), `skills:` in the agent frontmatter
 - [x] `git init`, karr board
 - [ ] First commit (done by the maintainer)
 
@@ -41,17 +44,17 @@ One Moo class, `namespace::clean`, `Log::Any` for debug logging.
 | `timeout` | Int | `60` | LWP timeout; RouterOS aborts on its own after 60 s |
 | `base_url` | lazy | `"$scheme://$host[:$port]/rest"` | Builder `_build_base_url` |
 | `ua` | lazy | `LWP::UserAgent->new(...)` | **the test seam** — anything with `request($req)` → `HTTP::Response` |
-| `_json` | lazy | `JSON::MaybeXS->new(canonical => 1, utf8 => 1)` | |
+| `_json` | lazy | `JSON::MaybeXS->new(canonical => 1, convert_blessed => 1, utf8 => 1)` | |
 
 **Core:** `request($method, $path, $body, %query)`
 
-- [x] Normalize the path: force a leading `/`, leave `.id` segments (`*1A`) unchanged
-      (do not URL-encode them), `base_url . $path`
+- [x] Normalize the path: force a leading `/`, `.id` values (`*1A`) are percent-encoded as one path segment by `set`/`remove`
+      (originally planned unchanged), `base_url . $path`
 - [x] `%query` → query string (`URI->query_form`); `.proplist` as arrayref → `join ','`
 - [x] Body (hashref) → JSON, `Content-Type: application/json`
 - [x] Basic Auth via `$req->authorization_basic($user, $password)`
 - [x] Response: empty body → `undef`; otherwise `decode_json`
-- [x] Errors (status ≥ 400): read JSON `{error,message,detail}`, otherwise the status line;
+- [x] Errors (status ≥ 300; redirects are never followed): read JSON `{error,message,detail}`, otherwise the status line;
       `croak 'WWW::MikroTik: '.$status.' '.$message.(': '.$detail)` — no error object
 - [x] `Log::Any`: `debug` for request line and body, `info` for `METHOD path -> status`
 
@@ -73,7 +76,7 @@ One Moo class, `namespace::clean`, `Log::Any` for debug logging.
 `"true"`/`"false"` are the contract), entity classes, retry, pagination (does not exist).
 
 **POD** inline (`=attr`/`=method`, `# ABSTRACT:`), SYNOPSIS = the example from the
-skill `perl-www-mikrotik`.
+skill `www-mikrotik-core`.
 
 ## Phase 2 — Tests (without a router)
 
@@ -96,14 +99,14 @@ skill `perl-www-mikrotik`.
 - [x] Update `README.md` from the SYNOPSIS
 - [x] `dzil build` + `dzil test` clean; `git status` empty (Git::GatherDir only picks up
       tracked files)
-- [x] Run `www-mikrotik-release-checker`
+- [x] Run `www-mikrotik-release-manager`
 - [ ] Release **by the maintainer only**
 
 ## Later / deliberately open
 
 - `bin/mikrotik.pl` (MooX::Cmd) — `mikrotik get /ip/address`, `add`, `set`, `remove`,
   `cmd` — only if a need shows up
-- `Net::Async::MikroTik` as a sister dist: override `request`, share the rest —
-  only then think about an IO role as in Hetzner
+- `Net::Async::MikroTik` exists as a sister dist (`p5-net-async-mikrotik`), built on
+  `build_request`/`parse_response`, without an IO role
 - Helpers for the most common menus (`/ip/address`, `/ip/firewall/*`, `/interface`) —
   only as thin methods, no entity classes
