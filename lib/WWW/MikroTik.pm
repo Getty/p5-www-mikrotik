@@ -14,7 +14,7 @@ use URI;
 use URI::Escape qw( uri_escape );
 use namespace::clean;
 
-our $VERSION = '0.001';
+our $VERSION = '0.002';
 
 =head1 SYNOPSIS
 
